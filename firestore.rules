@@ -1,0 +1,149 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: AnalysisReport
+    function isValidAnalysisReport(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'datasetName', 'sheetName', 'model', 'businessContext',
+          'dataQualityScore', 'totalRows', 'totalColumns',
+          'profileData', 'previewRows', 'sampleRowsForAi',
+          'reportData', 'chatMessages', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'datasetName', 'sheetName', 'model', 'businessContext',
+          'dataQualityScore', 'totalRows', 'totalColumns',
+          'profileData', 'previewRows', 'sampleRowsForAi',
+          'reportData', 'chatMessages', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.datasetName is string
+        && data.datasetName.size() >= 1
+        && data.datasetName.size() <= 240
+        && data.sheetName is string
+        && data.sheetName.size() <= 120
+        && data.model is string
+        && data.model.size() <= 40
+        && data.model in ['gemini-2.5-flash', 'gemini-2.5-pro']
+        && data.businessContext is string
+        && data.businessContext.size() <= 2000
+        && data.dataQualityScore is number
+        && data.dataQualityScore >= 0
+        && data.dataQualityScore <= 100
+        && data.totalRows is number
+        && data.totalRows >= 0
+        && data.totalColumns is number
+        && data.totalColumns >= 0
+        && data.profileData is map
+        && data.previewRows is list
+        && data.previewRows.size() <= 10
+        && (data.previewRows.size() == 0 || data.previewRows[0] is map)
+        && data.sampleRowsForAi is list
+        && data.sampleRowsForAi.size() <= 25
+        && (data.sampleRowsForAi.size() == 0 || data.sampleRowsForAi[0] is map)
+        && data.reportData is map
+        && data.chatMessages is list
+        && data.chatMessages.size() <= 100
+        && (data.chatMessages.size() == 0 || data.chatMessages[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private User Profiles (PII isolated to owner only; no list allowed)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+
+      // Saved Analysis Reports Subcollection (Master Gate checks parent /users/{userId})
+      match /analyses/{analysisId} {
+        allow get: if isValidId(userId)
+          && isValidId(analysisId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(analysisId)
+          && isOwner(userId)
+          && isValidAnalysisReport(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(analysisId)
+          && isOwner(userId)
+          && isValidAnalysisReport(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['chatMessages', 'updatedAt'])
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isValidId(userId)
+          && isValidId(analysisId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

@@ -1,0 +1,149 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile for Google-authenticated analytics users.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Private user email address.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "AnalysisReport": {
+      "title": "AnalysisReport",
+      "description": "Saved dataset profile, Gemini ML advisory report, and advisor follow-up chat messages.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the report owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "datasetName": {
+          "type": "string",
+          "description": "Uploaded CSV or Excel file name.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "sheetName": {
+          "type": "string",
+          "description": "Selected Excel worksheet name, or empty string for CSV.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "model": {
+          "type": "string",
+          "description": "Gemini model used to generate the report.",
+          "enum": ["gemini-2.5-flash", "gemini-2.5-pro"],
+          "maxLength": 40
+        },
+        "businessContext": {
+          "type": "string",
+          "description": "Optional business context provided by the user.",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "dataQualityScore": {
+          "type": "number",
+          "description": "Computed local data quality score between 0 and 100."
+        },
+        "totalRows": {
+          "type": "number",
+          "description": "Total row count of the profiled dataset."
+        },
+        "totalColumns": {
+          "type": "number",
+          "description": "Total column count of the profiled dataset."
+        },
+        "profileData": {
+          "type": "object",
+          "description": "Structured statistical dataset profile map."
+        },
+        "previewRows": {
+          "type": "array",
+          "description": "Up to 10 preview rows from the dataset."
+        },
+        "sampleRowsForAi": {
+          "type": "array",
+          "description": "Up to 25 representative sample rows used for follow-up chat."
+        },
+        "reportData": {
+          "type": "object",
+          "description": "Structured Gemini advisory report map."
+        },
+        "chatMessages": {
+          "type": "array",
+          "description": "Follow-up advisor chat transcript (max 100 messages)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the report was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the report was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "datasetName",
+        "sheetName",
+        "model",
+        "businessContext",
+        "dataQualityScore",
+        "totalRows",
+        "totalColumns",
+        "profileData",
+        "previewRows",
+        "sampleRowsForAi",
+        "reportData",
+        "chatMessages",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolated by UID."
+    },
+    "/users/{userId}/analyses/{analysisId}": {
+      "schema": { "$ref": "#/entities/AnalysisReport" },
+      "description": "Per-user saved dataset analyses and advisor reports."
+    }
+  }
+}
